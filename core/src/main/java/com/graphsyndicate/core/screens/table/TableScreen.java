@@ -1,5 +1,7 @@
 package com.graphsyndicate.core.screens.table;
 
+import com.badlogic.gdx.math.Interpolation;
+import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.scenes.scene2d.actions.Actions;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
@@ -188,6 +190,7 @@ public final class TableScreen extends BaseScreen {
             return;
         }
         if (poker != null) {
+            roundMessage.setText("Mesa de Póker");
             poker.finish(step.round(), option.action() == com.graphsyndicate.domain.games.poker.PokerAction.FOLD,
                     () -> showResolvedAction(step));
         } else showResolvedAction(step);
@@ -200,6 +203,7 @@ public final class TableScreen extends BaseScreen {
         if (outcome == RoundOutcome.WON || outcome == RoundOutcome.LOST) {
             boolean won = outcome == RoundOutcome.WON;
             reactToResult(won);
+            // Poker reaches this point after its final deal and hand reveal have finished.
             if (roulette == null) {
                 showResultOverlay(step.round(), step.paidOut(), won);
             } else {
@@ -235,7 +239,7 @@ public final class TableScreen extends BaseScreen {
                 payout, session.state().tokens(), () -> closePresentation(amount, won), () -> {
                     if (!replay.locked()) goTo(ScreenId.MAP);
                 },
-                overlayReplay, roulette == null ? null : new RouletteHistoryWidget(skin, game.rouletteHistory().numbers()));
+                poker == null ? null : pokerComparison(view, game.ambientMotion()), overlayReplay, roulette == null ? null : new RouletteHistoryWidget(skin, game.rouletteHistory().numbers()));
         stage.cancelTouchFocus();
         stage.addActor(overlay);
         stage.setKeyboardFocus(overlay);
@@ -250,7 +254,7 @@ public final class TableScreen extends BaseScreen {
             overlay = null;
             overlayReplay = null;
             hud.medallion().finishReaction();
-            showPayout(amount, won);
+            if (poker == null) showPayout(amount, won);
         }
     }
 
@@ -308,7 +312,7 @@ public final class TableScreen extends BaseScreen {
             }
             case ROUND_FINISHED -> {
                 showRound(step.round(), step.paidOut());
-                banner.show(step.message(), MessageBanner.Tone.INFO);
+                banner.show(poker == null ? step.message() : null, MessageBanner.Tone.INFO);
             }
             case STAY -> {
                 game.audio().play(Cue.ERROR);
@@ -366,9 +370,64 @@ public final class TableScreen extends BaseScreen {
             }
         } else {
             roundMessage.setText(poker == null ? view.message()
-                    : "Entrada: " + session.acceptedEntryCost() + " fichas   ·   " + view.message());
+                    : "Entrada: " + session.acceptedEntryCost() + " fichas   ·   "
+                    + (view.finished() ? "Mano terminada" : "Tu turno"));
             if (view.finished()) roundBody.add(resultPanel(view, paidOut)).padTop(Theme.PAD_M);
         }
+    }
+
+    private Table handColumn(RoundView view, boolean player, boolean animate) {
+        boolean winner = player ? view.outcome() == RoundOutcome.WON : view.outcome() == RoundOutcome.LOST;
+        Panel column = new Panel(skin, winner ? Panel.Look.HIGHLIGHT : Panel.Look.DARK);
+        column.pad(5);
+        column.add(UiText.accent(player ? "TU MANO" : "CASA", skin)).row();
+        Table faces = new Table();
+        for (String face : PokerHandCaption.faces(view, player)) {
+            var card = new PokerCardActor(face, skin, true);
+            if (animate) {
+                // Alternate seats so the eye can follow each pair of published cards.
+                float delay = .08f + faces.getChildren().size * .15f + (player ? 0f : .075f);
+                card.setTransform(true);
+                card.setOrigin(20.5f, 24);
+                card.setScale(.16f, .82f);
+                card.setRotation(player ? -9 : 9);
+                card.getColor().a = 0;
+                card.addAction(Actions.sequence(Actions.delay(delay), Actions.parallel(
+                        Actions.fadeIn(.13f), Actions.rotateTo(0, .22f, Interpolation.sineOut),
+                        Actions.scaleTo(1, 1, .22f, Interpolation.swingOut))));
+            }
+            faces.add(card).size(41, 48).pad(2);
+        }
+        column.add(faces).row();
+        var caption = UiText.wrap(UiText.small(PokerHandCaption.describe(view, player,
+                PokerHandCaption.category(view, player)), skin));
+        caption.setAlignment(com.badlogic.gdx.utils.Align.center);
+        column.add(caption).width(145).row();
+        if (animate && winner) {
+            // Pulse once after the last face settles, then return to reading size.
+            column.setTransform(true);
+            column.addAction(Actions.sequence(Actions.delay(.72f),
+                    Actions.run(() -> column.setOrigin(Align.center)),
+                    Actions.scaleTo(1.045f, 1.045f, .12f, Interpolation.sineOut),
+                    Actions.scaleTo(1, 1, .19f, Interpolation.sineIn)));
+        }
+        return column;
+    }
+
+    // Both the felt and the cinematic read the same published cards and tie breaker.
+    private Table pokerComparison(RoundView view, boolean animate) {
+        Table comparison = new Table();
+        comparison.add(handColumn(view, true, animate)).width(160).top().padRight(4);
+        comparison.add(handColumn(view, false, animate)).width(160).top().padLeft(4).row();
+        var reason = UiText.wrap(UiText.body(PokerHandCaption.reason(view), skin));
+        reason.setName("Explicación de la mano");
+        if (animate) {
+            reason.getColor().a = 0;
+            reason.addAction(Actions.sequence(Actions.delay(.88f), Actions.fadeIn(.20f)));
+        }
+        comparison.add(reason)
+                .colspan(2).width(322).padTop(5);
+        return comparison;
     }
 
     private Table resultPanel(RoundView view, int paidOut) {
@@ -376,12 +435,31 @@ public final class TableScreen extends BaseScreen {
         if (game.ambientMotion()) {
             result.reveal();
         }
+        if (poker != null && (view.outcome() == RoundOutcome.WON || view.outcome() == RoundOutcome.LOST
+                || view.outcome() == RoundOutcome.DRAW)) {
+            result.add(pokerComparison(view, false)).padBottom(6).row();
+        }
         if (paidOut != UiStep.UNKNOWN_PAYOUT) {
             result.add(UiText.accent(payoutText(view.outcome(), paidOut), skin)).row();
         }
         result.add(UiText.body("Saldo actual: " + session.state().tokens() + " fichas", skin)).padBottom(Theme.PAD_M).row();
-        result.add(new CasinoButton("Volver al mapa", CasinoButton.Variant.PRIMARY, skin, () -> goTo(ScreenId.MAP)))
-                .minWidth(Theme.BUTTON_MIN_WIDTH).height(Theme.BUTTON_HEIGHT);
+        Table choices = poker == null ? result : new Table();
+        if (poker != null) {
+            choices.add(new PokerControl("Ver resumen", CasinoButton.Variant.PRIMARY, skin, () -> {
+                if (overlay != null) return;
+                if (view.outcome() == RoundOutcome.WON || view.outcome() == RoundOutcome.LOST) {
+                    showResultOverlay(view, paidOut, view.outcome() == RoundOutcome.WON);
+                    return;
+                }
+                var summary = new com.graphsyndicate.core.ui.PokerSummaryDialog(view, paidOut, session.state().tokens(), skin);
+                summary.show(stage, null);
+            })).minWidth(142).height(48).padRight(4);
+        }
+        CasinoButton map = poker == null
+                ? new CasinoButton("Volver al mapa", CasinoButton.Variant.PRIMARY, skin, () -> goTo(ScreenId.MAP))
+                : new PokerControl("Volver al mapa", CasinoButton.Variant.SECONDARY, skin, () -> goTo(ScreenId.MAP));
+        choices.add(map).minWidth(poker == null ? Theme.BUTTON_MIN_WIDTH : 142).height(poker == null ? Theme.BUTTON_HEIGHT : 48);
+        if (poker != null) result.add(choices);
         return result;
     }
 }

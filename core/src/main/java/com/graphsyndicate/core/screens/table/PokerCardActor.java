@@ -28,7 +28,22 @@ final class PokerCardActor extends Table {
         return value != null && value.matches("(?:[2-9TJQKA]|10)[SHDC]");
     }
 
+    private final TextureRegion shadowPixel;
+
+    @Override public void draw(Batch batch, float parentAlpha) {
+        float saved = batch.getPackedColor();
+        batch.setColor(.03f, .05f, .05f, .42f * parentAlpha * getColor().a);
+        batch.draw(shadowPixel, getX() + 2, getY() - 3, getWidth(), getHeight());
+        batch.setPackedColor(saved);
+        super.draw(batch, parentAlpha);
+    }
+
     PokerCardActor(String value, Skin skin) {
+        this(value, skin, false);
+    }
+
+    PokerCardActor(String value, Skin skin, boolean compact) {
+        shadowPixel = skin.getRegion(Styles.WHITE);
         if (!hasFace(value)) {
             add(new Image(skin.getRegion(Styles.CARD_BACK))).grow();
             return;
@@ -37,10 +52,10 @@ final class PokerCardActor extends Table {
         Color ink = suit == 1 || suit == 2 ? RED : INK;
         String rank = value.substring(0, value.length() - 1);
         setBackground(skin.newDrawable(Styles.WHITE, PAPER));
-        pad(5, 8, 5, 8);
+        pad(compact ? 2 : 5, compact ? 4 : 8, compact ? 2 : 5, compact ? 4 : 8);
         var corner = UiText.heading(rank.equals("T") ? "10" : rank, skin);
         corner.setColor(ink);
-        corner.setFontScale(2f);
+        corner.setFontScale(compact ? 1.5f : 2f);
         add(corner).left().expandX().row();
         TextureRegion pixel = skin.getRegion(Styles.WHITE);
         Actor pip = new Actor() {
@@ -58,6 +73,6 @@ final class PokerCardActor extends Table {
                 batch.setPackedColor(tint);
             }
         };
-        add(pip).size(34).expand().center();
+        add(pip).size(compact ? 18 : 34).expand().center();
     }
 }

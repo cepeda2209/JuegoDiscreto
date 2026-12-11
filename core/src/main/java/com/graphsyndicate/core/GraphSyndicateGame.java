@@ -78,7 +78,7 @@ public class GraphSyndicateGame extends Game {
         this.graph = Objects.requireNonNull(graph, "graph");
         this.sessionFactory = GameApiFactories.withTables(this.graph, tables);
         this.roundRenderers = new RoundRenderers(new GenericRoundRenderer())
-                .register(TableType.POKER, new PokerRoundRenderer(this::ambientMotion))
+                .register(TableType.POKER, new PokerRoundRenderer(this::ambientMotion, cue -> audio.play(cue)))
                 .register(TableType.ROULETTE, new RouletteRoundRenderer(this));
     }
 

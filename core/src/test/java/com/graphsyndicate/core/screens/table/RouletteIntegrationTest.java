@@ -4,6 +4,7 @@ import com.graphsyndicate.core.session.GameApiFactories;
 import com.graphsyndicate.core.session.SessionController;
 import com.graphsyndicate.core.session.UiStep;
 import com.graphsyndicate.domain.RoundPhase;
+import com.graphsyndicate.domain.games.poker.PokerTable;
 import com.graphsyndicate.domain.games.roulette.RouletteAction;
 import com.graphsyndicate.domain.games.roulette.RouletteBet;
 import com.graphsyndicate.domain.games.roulette.RouletteBetType;
@@ -31,8 +32,12 @@ class RouletteIntegrationTest {
         var tables = GameApiFactories.casinoTables();
         assertInstanceOf(RouletteTable.class, tables.create(TableType.ROULETTE));
         assertNotSame(tables.create(TableType.ROULETTE), tables.create(TableType.ROULETTE));
-        for (TableType type : TableType.values()) {
-            if (type == TableType.ROULETTE) continue;
+        var poker = assertInstanceOf(PokerTable.class, tables.create(TableType.POKER));
+        var anotherPoker = tables.create(TableType.POKER);
+        assertNotSame(poker, anotherPoker);
+        poker.start(25, SEED);
+        assertThrows(IllegalStateException.class, anotherPoker::view);
+        for (TableType type : Set.of(TableType.BLACKJACK, TableType.ORACLE, TableType.SLOT)) {
             var table = tables.create(type);
             table.start(15, SEED);
             var action = table.view().actions().get(0);

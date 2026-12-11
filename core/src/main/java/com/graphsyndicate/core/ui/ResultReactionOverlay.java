@@ -36,7 +36,7 @@ public final class ResultReactionOverlay extends Table {
 
     public ResultReactionOverlay(GraphSyndicateGame game, RoundView round, CharacterDefinition profile,
                                  CompanionReaction companion, String payout, int balance,
-                                 Runnable details, Runnable continueToMap, ReplayControl replay, Actor history) {
+                                 Runnable details, Runnable continueToMap, Actor handComparison, ReplayControl replay, Actor history) {
         super(game.skin());
         if (round.outcome() != RoundOutcome.WON && round.outcome() != RoundOutcome.LOST) {
             throw new IllegalArgumentException("A result presentation requires WON or LOST");
@@ -67,6 +67,7 @@ public final class ResultReactionOverlay extends Table {
         if (profile != null) {
             copy.add(UiText.body(profile.name() + " y " + profile.companionName(), game.skin())).padBottom(20).row();
         }
+        if (handComparison != null) copy.add(handComparison).padBottom(12).row();
         if (payout != null) {
             copy.add(UiText.heading(payout, game.skin())).padBottom(6).row();
         }
@@ -76,7 +77,7 @@ public final class ResultReactionOverlay extends Table {
         copy.add(new CasinoButton("Volver al mapa", replay == null ? CasinoButton.Variant.PRIMARY
                         : CasinoButton.Variant.SECONDARY, game.skin(), continueToMap))
                 .width(366).height(ReplayControl.BUTTON_HEIGHT).padBottom(8).row();
-        copy.add(new CasinoButton("Ver mesa", CasinoButton.Variant.SECONDARY, game.skin(), details))
+        copy.add(new CasinoButton(handComparison == null ? "Ver mesa" : "Volver a las cartas", CasinoButton.Variant.SECONDARY, game.skin(), details))
                 .width(366).height(ReplayControl.BUTTON_HEIGHT);
         add(copy).width(460);
         if (history != null) {
@@ -178,6 +179,8 @@ public final class ResultReactionOverlay extends Table {
             }
             CatReaction pose = companion instanceof CatReaction reaction ? reaction
                     : won ? CatReaction.JUMP : CatReaction.COMFORT;
+            // Give Luke a visible victory hop on the stage while preserving special reactions.
+            if (table == TableType.POKER && won && pose == CatReaction.PET) pose = CatReaction.JUMP;
             TextureRegion sprite = game.characterArt().frame(pose.region(), motion ? time : .18f, .15f, false);
             if (!won && pose == CatReaction.WATCH) {
                 sprite = game.characterArt().region("gato/consolar");
